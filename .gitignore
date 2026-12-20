@@ -1,0 +1,16 @@
+**/bin/
+**/obj/
+artifacts/
+dist/
+.vs/
+.idea/
+*.user
+*.suo
+*.log
+.env
+.env.*
+*.pfx
+*.key
+*.pem
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <Version>1.1.0</Version>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>../../assets/Focus39.ico</ApplicationIcon>
+    <DebugType>none</DebugType>
+    <RootNamespace>Focus39</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Release"/>
+    <ProjectReference Include="../Core/FocusCore.csproj"/>
+    <Resource Include="../../assets/fonts/*.ttf" Link="Fonts/%(Filename)%(Extension)"/>
+    <Content Include="../../assets/fonts/OFL.txt" Link="Quicksand-OFL.txt" CopyToOutputDirectory="PreserveNewest"/>
+    <Resource Include="../../assets/cheer.png" Link="cheer.png"/>
+    <Resource Include="../../assets/bell.wav" Link="bell.wav"/><Resource Include="../../assets/can.png" Link="can.png"/>
+    <Resource Include="../../assets/scenes/*.jpg" Link="Scenes/%(Filename)%(Extension)"/>
+  </ItemGroup>
+</Project>
