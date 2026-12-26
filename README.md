@@ -12,9 +12,9 @@ A collection of things I make for my own desk and share for free. Pick a timer f
 
 A Pomodoro timer for Windows, iOS and Android with five unofficial chibi Hatsune Miku scenes. Each finished focus session lights up a soda can. Fill the row of four and take a longer break.
 
-**[Download Windows x64 v1.2.0](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/download/focus-39-v1.2.0/Focus39-1.2.0-win-x64.zip)** · [Setup and controls](tools/focus-39) · [Build from source](tools/focus-39/README.md#build-the-windows-app-from-source) · [iOS and Android with Expo](tools/focus-39/MOBILE.md)
+**[Download Windows x64 v1.2.1](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/download/focus-39-v1.2.1/Focus39-1.2.1-win-x64.zip)** · [Setup and controls](tools/focus-39) · [Build from source](tools/focus-39/README.md#build-the-windows-app-from-source) · [iOS and Android with Expo](tools/focus-39/MOBILE.md)
 
-The Windows download requires the .NET 9 Desktop Runtime. Unzip it before running the app. The mobile edition is available as source.
+The Windows download requires the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Unzip it before running the app. The mobile edition is available as source.
 
 ## Stream Deck themes
 
