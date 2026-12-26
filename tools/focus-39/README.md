@@ -4,11 +4,11 @@ A Pomodoro timer for Windows, iOS and Android. Start a 25-minute focus session, 
 
 ![Midnight Soda timer](docs/approved-3.png)
 
-**[Download the portable Windows x64 app (v1.2.0)](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/download/focus-39-v1.2.0/Focus39-1.2.0-win-x64.zip)** · [Release notes and checksum](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/tag/focus-39-v1.2.0)
+**[Download the portable Windows x64 app (v1.2.1)](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/download/focus-39-v1.2.1/Focus39-1.2.1-win-x64.zip)** · [Release notes and checksum](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/tag/focus-39-v1.2.1)
 
-## Windows v1.2.0
+## Windows v1.2.1
 
-This update smooths out dragging and tilting, saves progress in the background and adds two optional overlays.
+Focus 39 now runs on .NET 10 LTS. When updating from v1.2.0, install the x64 **Desktop Runtime** for .NET 10, close the previous player, and replace the six files together. Keep your custom `scenes` directory. Your saved time and preferences stay in place.
 
 <p align="center">
   <img src="docs/start-cue.png" alt="Focus started banner with 25 minutes on the clock" width="57%">
@@ -31,7 +31,7 @@ Resetting, skipping or changing an unfinished interval opens a confirmation. **K
 
 ## First session on Windows
 
-1. Install the [Windows x64 .NET 9 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/9.0) if you need it.
+1. Install the [Windows x64 .NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if you need it.
 2. Extract the ZIP and keep its six files together. Run `Focus39.exe`. This is an unsigned personal build.
 3. Click **Start**. Short breaks last five minutes and every fourth focus earns a 15-minute break. Each new interval waits for you to start it.
 4. Drag the picture or countdown to move the player. Use the pin to keep it above other windows. Minimize to keep counting or close to save a paused interval.
@@ -67,11 +67,11 @@ Open **Settings → Effects** to change the single-line message, preview a celeb
 
 Focus 39 stores your timer, settings, message and daily counts in `%LOCALAPPDATA%\Focus39Chibi`. No account or network connection is needed. **Desktop effects** is a separate, opt-in mouse setting for tilt and sparkles. Turning it on lets the player receive mouse movement and click notifications over other windows while running, including when minimized. The app does not log these events. Close the app to stop the listener.
 
-Windows v1.2.0 reads older saves. To switch back to v1.1.0, re-enable both overlay switches, save and close the player first. The older version cannot read the new fields stored when either overlay is off.
+Windows v1.2.1 reads older saves. To switch back to v1.1.0, re-enable both overlay switches, save and close the player first. The older version cannot read the new fields stored when either overlay is off.
 
 ## Build the Windows app from source
 
-From this directory on Windows with the .NET 9 SDK installed, run
+From this directory on Windows with the .NET 10 SDK installed, run
 
 ```powershell
 dotnet run --project tests/CoreTests -c Release
@@ -82,5 +82,11 @@ dotnet publish src/Desktop -c Release -r win-x64 --no-self-contained -p:PublishR
 Run `dist/windows/Focus39.exe`. The portable player includes artwork and fonts. You can [use your own portraits without rebuilding](THEMES.md).
 
 The desktop tests use a temporary profile in an interactive Windows session. Add `-- --screenshots` to the desktop test command to write captures under `artifacts/windows`. Use `-- --motion` instead for a visible drag, tilt and celebration benchmark. To measure startup and idle usage after publishing locally, run `./tests/Release/Measure.ps1` in PowerShell.
+
+### Measure and package Windows builds
+
+From this directory in PowerShell 7.4 or newer, run `./tests/Release/Soak.ps1 -Seconds 600 -RunTimer` to start an isolated offscreen countdown. Omit `-RunTimer` to measure the idle player. The report includes process CPU, private memory, handle counts and laptop charge. Charge covers the whole machine. Use a consistent workload and unplugged power for a discharge comparison. Run one benchmark at a time.
+
+`./scripts/Package-Windows.ps1` builds a Windows ZIP in `dist` from the current Git commit. Use `-Revision <tag-or-commit>` to select another revision. The script checks the executable version, embedded resources and six ZIP entries, then prints the SHA-256 checksum. It ignores uncommitted changes and stops if the destination already exists.
 
 [Credits](../../CREDITS.md) · [Back to the toolbox](../../README.md)
