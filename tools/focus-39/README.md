@@ -4,11 +4,11 @@ A Pomodoro timer for Windows, iOS and Android. Start a 25-minute focus session, 
 
 ![Midnight Soda timer](docs/approved-3.png)
 
-**[Download the portable Windows x64 app (v1.1.0)](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/download/focus-39-v1.1.0/Focus39-1.1.0-win-x64.zip)** · [Release notes and checksum](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/tag/focus-39-v1.1.0)
+**[Download the portable Windows x64 app (v1.2.0)](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/download/focus-39-v1.2.0/Focus39-1.2.0-win-x64.zip)** · [Release notes and checksum](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/tag/focus-39-v1.2.0)
 
 ## Windows v1.2.0
 
-[Build the latest player](#build-the-windows-app-from-source) for a centered start banner, a floating countdown and smoother movement. The download above is v1.1.0.
+This update smooths out dragging and tilting, saves progress in the background and adds two optional overlays.
 
 <p align="center">
   <img src="docs/start-cue.png" alt="Focus started banner with 25 minutes on the clock" width="57%">
