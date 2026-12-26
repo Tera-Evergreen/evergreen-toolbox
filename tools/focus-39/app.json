@@ -1,0 +1,67 @@
+{
+  "expo": {
+    "name": "Focus 39",
+    "slug": "focus-39",
+    "version": "1.0.0",
+    "scheme": "focus39",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/mobile/icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.teraevergreen.focus39"
+    },
+    "android": {
+      "package": "com.teraevergreen.focus39",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/mobile/foreground.png",
+        "backgroundColor": "#141B33"
+      },
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_CONTACTS",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/mobile/icon.png"
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#65F4DF",
+          "icon": "./assets/mobile/wave.png",
+          "enableRemoteNotifications": false,
+          "sounds": [
+            "./assets/bell.wav"
+          ]
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#11172C",
+          "image": "./assets/can.png",
+          "imageWidth": 100
+        }
+      ],
+      "expo-asset",
+      "./withTimerAlarms"
+    ]
+  }
+}

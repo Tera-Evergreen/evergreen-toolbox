@@ -1,0 +1,17 @@
+node_modules/
+.expo/
+.expo-shared/
+android/
+ios/
+web-build/
+coverage/
+*.tsbuildinfo
+*.mobileprovision
+*.jks
+*.keystore
+*.p8
+*.p12
+.env*
+.DS_Store
+expo-env.d.ts
+credentials.json
