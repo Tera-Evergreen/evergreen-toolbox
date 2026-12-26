@@ -154,6 +154,16 @@ void Persistence(string path)
     Check(StateStore.Save(upgrade,old) && !StateStore.Load(upgrade,out warning).Settings.PlayerEffectsOnly, "desktop opt in persists");
     old.Apply(old.Settings with { PlayerEffectsOnly=true });
     Check(StateStore.Save(upgrade,old) && StateStore.Load(upgrade,out warning).Settings.PlayerEffectsOnly, "desktop opt out persists");
+    Check(!old.Settings.HideStartCue && !old.Settings.HideCountdown, "legacy profiles enable both interval indicators");
+    var savedFlags=JsonNode.Parse(File.ReadAllText(upgrade))!["Settings"]!.AsObject();
+    Check(!savedFlags.ContainsKey("HideStartCue") && !savedFlags.ContainsKey("HideCountdown"),
+        "default save remains readable by older players");
+    foreach(var pair in new[]{(true,false),(false,true),(true,true),(false,false)})
+    {
+        old.Apply(old.Settings with { HideStartCue=pair.Item1, HideCountdown=pair.Item2 });
+        Check(StateStore.Save(upgrade,old) && StateStore.Load(upgrade,out warning).Settings==old.Settings &&
+            warning==null, "interval overlay preferences persist separately");
+    }
     var incomplete = JsonNode.Parse(good)!;
     incomplete["Settings"]!.AsObject().Remove("Sound");
     File.WriteAllText(path, incomplete.ToJsonString());
@@ -183,6 +193,24 @@ var profile = Directory.CreateTempSubdirectory("Focus39Tests-");
 try
 {
     Persistence(Path.Combine(profile.FullName, "app", "state.json"));
+    var queueFile=Path.Combine(profile.FullName,"queue.json");
+    var writing=new TimerState();
+    var gate=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    writing.Apply(quick with {Scene=1});
+    var first=StateStore.QueueSave(queueFile,writing,gate.Task);
+    writing.Apply(quick with {Scene=4});
+    var second=StateStore.QueueSave(queueFile,writing,first);
+    writing.Apply(quick with {Scene=5});
+    Check(!second.IsCompleted && !File.Exists(queueFile),"writes wait for the previous writer");
+    gate.SetResult();
+    Check(await second && await first && StateStore.Load(queueFile,out _).Settings.Scene==4
+        && StateStore.Load(queueFile+".bak",out _).Settings.Scene==1,"queued writes use immutable snapshots in order");
+    Check(await StateStore.QueueSave(queueFile,writing,Task.FromException(new IOException())) &&
+        StateStore.Load(queueFile,out _).Settings.Scene==5, "a failed predecessor does not block the next checkpoint");
+    const string future="{\"Version\":77}";
+    File.WriteAllText(queueFile,future);
+    Check(!await StateStore.QueueSave(queueFile,writing,second) && File.ReadAllText(queueFile)==future,
+        "background writer protects future saves");
     Check(!StateStore.Save(profile.FullName, new TimerState()), "cannot replace directory");
 }
 finally

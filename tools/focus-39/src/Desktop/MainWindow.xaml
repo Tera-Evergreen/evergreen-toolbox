@@ -26,6 +26,29 @@
     </ControlTemplate></Setter.Value>
    </Setter>
   </Style>
+  <Style x:Key="Capsule" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Height" Value="57"/>
+   <Setter Property="FontSize" Value="19"/>
+   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Background" Value="{DynamicResource Action}"/>
+   <Setter Property="Foreground" Value="{DynamicResource OnAction}"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="Button">
+     <Grid>
+      <Border CornerRadius="28.5" Background="{TemplateBinding Background}"/>
+      <Border Name="Wash" CornerRadius="28.5" Background="Transparent"/>
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <Border Name="FocusRing" CornerRadius="32.5" Margin="-4" BorderThickness="2" BorderBrush="{DynamicResource Accent}" Visibility="Hidden" IsHitTestVisible="False"/>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Wash" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Wash" Property="Background" Value="#26000000"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
   <Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
    <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
    <Setter Property="FontWeight" Value="Normal"/><Setter Property="FontSize" Value="16"/>
@@ -123,7 +146,7 @@
      </Grid>
      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,266,0,0">
       <Button Name="ResetButton" Style="{StaticResource Round}" Click="ResetPhase" Content="&#xE72C;" ToolTip="Reset interval"/>
-      <Button Name="Play" Width="207" Height="57" Margin="16,0" Background="{DynamicResource Action}" Foreground="{DynamicResource OnAction}" Click="ToggleRun" ToolTip="Start or pause  ·  Ctrl+Space">
+      <Button Name="Play" Style="{StaticResource Capsule}" Width="207" Margin="16,0" Click="ToggleRun" ToolTip="Start or pause  ·  Ctrl+Space">
        <StackPanel Orientation="Horizontal"><Path Name="PlayIcon" Fill="{DynamicResource OnAction}" VerticalAlignment="Center" Data="M0 0 L14 9 0 18Z" Margin="0,0,11,0"/><TextBlock Name="ActionName" FontSize="19" FontWeight="Bold" Text="Start"/></StackPanel>
       </Button>
       <Button Name="Skip" Style="{StaticResource Round}" Content="&#xE893;" ToolTip="Skip interval" Click="SkipPhase"/>
@@ -140,11 +163,21 @@
     </Grid>
     <Border Name="DiscardPanel" Panel.ZIndex="2" Margin="20,76,20,20" Background="{DynamicResource Modal}" CornerRadius="28" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-      <TextBlock Text="Discard this interval?" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="24"/>
-      <TextBlock Text="Completed sessions stay saved." Foreground="{DynamicResource Dim}" HorizontalAlignment="Center" Margin="0,9,0,24"/>
+      <TextBlock Text="Discard this interval?" HorizontalAlignment="Center" FontWeight="Bold" FontSize="27"/>
+      <TextBlock Text="Completed sessions stay saved." Foreground="{DynamicResource Dim}" FontSize="15" HorizontalAlignment="Center" Margin="0,9,0,32"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-       <Button Name="KeepTime" Content="Keep going" Background="{DynamicResource Action}" Foreground="{DynamicResource OnAction}" Padding="24,11" Click="CancelDiscard"/>
-       <Button Name="DiscardTime" Content="Discard" Background="{DynamicResource TrackFill}" Foreground="{DynamicResource Ink}" Margin="14,0,0,0" Padding="23,11" Click="ConfirmDiscard"/>
+       <Button Name="KeepTime" Style="{StaticResource Capsule}" Width="194" Click="CancelDiscard" AutomationProperties.Name="Keep going">
+        <StackPanel Orientation="Horizontal">
+         <Path Fill="{DynamicResource OnAction}" VerticalAlignment="Center" Data="M0 0 L14 9 0 18Z" Margin="0,0,11,0"/>
+         <TextBlock Text="Keep going"/>
+        </StackPanel>
+       </Button>
+       <Button Name="DiscardTime" Style="{StaticResource Capsule}" Width="168" Margin="18,0,0,0" Click="ConfirmDiscard" AutomationProperties.Name="Discard" Background="{DynamicResource TrackFill}" Foreground="{DynamicResource Ink}">
+        <StackPanel Orientation="Horizontal">
+         <Path Margin="0,0,10,0" Stroke="{DynamicResource Ink}" VerticalAlignment="Center" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1 5 H19 M7 5 V3 Q7 1 9 1 H11 Q13 1 13 3 V5 M3.5 5 L4.4 17 Q4.5 19 6.5 19 H13.5 Q15.5 19 15.6 17 L16.5 5 M8 9 L8.3 15 M12 9 L11.7 15"/>
+         <TextBlock Text="Discard"/>
+        </StackPanel>
+       </Button>
       </StackPanel>
      </StackPanel>
     </Border>
@@ -169,13 +202,15 @@
       <TextBlock Foreground="{DynamicResource Dim}" Margin="0,14,0,0" FontSize="13" TextWrapping="Wrap" Text="Automatic matches each interval. Choose a scene to keep its artwork and colors throughout your session."/>
       </StackPanel>
       <StackPanel Name="Effects" Visibility="Collapsed">
-       <UniformGrid Rows="2" Columns="2">
+       <UniformGrid Rows="3" Columns="2">
+        <CheckBox Name="StartCue" Content="Start banner" ToolTip="Briefly show the interval at the center of the screen"/>
+        <CheckBox Name="ShowCountdown" Content="Floating countdown" ToolTip="Show time remaining over other apps while running"/>
         <CheckBox Name="Sparkles" Content="Click sparkles"/>
         <CheckBox Name="Pan" Content="3D panning" ToolTip="Tilt and wobble while moving the player"/>
         <CheckBox Name="DesktopFX" Content="Desktop effects" ToolTip="Extend sparkles and tilt to other apps while open"/>
         <CheckBox Name="Quiet" Content="Reduce motion" ToolTip="Pause all animation, including confetti"/>
        </UniformGrid>
-       <TextBlock FontSize="12.5" Foreground="{DynamicResource Dim}" Text="Desktop effects extend to other apps. Reduce motion stops all animation." TextWrapping="Wrap"/>
+       <TextBlock FontSize="12.5" Foreground="{DynamicResource Dim}" Text="The banner and countdown appear above other apps. Desktop effects let your mouse trigger tilt and sparkles across apps." TextWrapping="Wrap"/>
        <TextBlock Margin="0,10,0,4" Text="Sparkle &amp; confetti color"/>
        <UniformGrid Name="ColorsRow" Rows="1"/>
        <DockPanel Margin="0,10,0,4">

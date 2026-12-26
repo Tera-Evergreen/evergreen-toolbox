@@ -14,6 +14,11 @@ public sealed record Preferences
     [JsonRequired] public bool Sound { get; init; } = true;
     // Optional for saves predating desktop effects.
     public bool PlayerEffectsOnly { get; init; } = true;
+    // Keep default settings compatible with readers that reject unknown fields.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideStartCue { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideCountdown { get; init; }
     public bool DisableSparkles { get; init; }
     public bool DisablePan { get; init; }
     public int SparkColor { get; init; }

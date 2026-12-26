@@ -4,7 +4,20 @@ A Pomodoro timer for Windows, iOS and Android. Start a 25-minute focus session, 
 
 ![Midnight Soda timer](docs/approved-3.png)
 
-**[Download the portable Windows x64 app](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/download/focus-39-v1.1.0/Focus39-1.1.0-win-x64.zip)** · [Release notes and checksum](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/tag/focus-39-v1.1.0)
+**[Download the portable Windows x64 app (v1.1.0)](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/download/focus-39-v1.1.0/Focus39-1.1.0-win-x64.zip)** · [Release notes and checksum](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/tag/focus-39-v1.1.0)
+
+## Windows v1.2.0
+
+[Build the latest player](#build-the-windows-app-from-source) for a centered start banner, a floating countdown and smoother movement. The download above is v1.1.0.
+
+<p align="center">
+  <img src="docs/start-cue.png" alt="Focus started banner with 25 minutes on the clock" width="57%">
+  <img src="docs/countdown.png" alt="Small floating focus countdown" width="27%">
+</p>
+
+Press **Start** or **Resume** to see the banner. A small countdown then stays above your other windows, even when the player is minimized. It lets clicks pass through and hides when you pause or end the interval. Turn **Start banner** and **Floating countdown** on or off independently in **Settings → Effects**. Both start enabled.
+
+Resetting, skipping or changing an unfinished interval opens a confirmation. **Keep going** preserves the interval. **Discard** leaves completed sessions intact.
 
 ## On your phone
 
@@ -52,7 +65,9 @@ Open **Settings → Effects** to change the single-line message, preview a celeb
 
 ## Local data
 
-Focus 39 stores your timer, settings, message and daily counts in `%LOCALAPPDATA%\Focus39Chibi`. No account or network connection is needed. Desktop effects are off by default. Turning them on lets the player receive mouse movement and click notifications over other windows while running, including when minimized. The app does not log these events. Close the app to stop the listener.
+Focus 39 stores your timer, settings, message and daily counts in `%LOCALAPPDATA%\Focus39Chibi`. No account or network connection is needed. **Desktop effects** is a separate, opt-in mouse setting for tilt and sparkles. Turning it on lets the player receive mouse movement and click notifications over other windows while running, including when minimized. The app does not log these events. Close the app to stop the listener.
+
+Windows v1.2.0 reads older saves. To switch back to v1.1.0, re-enable both overlay switches, save and close the player first. The older version cannot read the new fields stored when either overlay is off.
 
 ## Build the Windows app from source
 
@@ -64,6 +79,8 @@ dotnet run --project tests/Release -c Release
 dotnet publish src/Desktop -c Release -r win-x64 --no-self-contained -p:PublishReadyToRun=true -o dist/windows
 ```
 
-The desktop tests run in an interactive Windows session. You can also [use your own portraits without rebuilding](THEMES.md).
+Run `dist/windows/Focus39.exe`. The portable player includes artwork and fonts. You can [use your own portraits without rebuilding](THEMES.md).
+
+The desktop tests use a temporary profile in an interactive Windows session. Add `-- --screenshots` to the desktop test command to write captures under `artifacts/windows`. Use `-- --motion` instead for a visible drag, tilt and celebration benchmark. To measure startup and idle usage after publishing locally, run `./tests/Release/Measure.ps1` in PowerShell.
 
 [Credits](../../CREDITS.md) · [Back to the toolbox](../../README.md)

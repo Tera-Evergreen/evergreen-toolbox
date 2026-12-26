@@ -6,19 +6,20 @@ namespace Focus39;
 
 public partial class MainWindow
 {
-    void CommitAction(string message="")
+    void CommitAction(string message="",Mode? startingFrom=null)
     {
         Notice.Text=message;
         Checkpoint();
-        Refresh();
+        Refresh(startingFrom);
     }
 
     void ToggleRun(object sender,RoutedEventArgs e)
     {
         if(Editing || Confirming || Reconcile()) return;
-        if(timer.Mode==Mode.Running) timer.Pause(Environment.TickCount64);
+        var before=timer.Mode;
+        if(before==Mode.Running) timer.Pause(Environment.TickCount64);
         else timer.Start(Environment.TickCount64);
-        CommitAction();
+        CommitAction(startingFrom:before==Mode.Running ? null : before);
     }
 
     bool Confirming => DiscardPanel.IsVisible;
@@ -28,6 +29,7 @@ public partial class MainWindow
         if(timer.Mode==Mode.Ready)return true;
         pending=next;
         DiscardPanel.Visibility=Visibility.Visible;
+        Player.Visibility=Visibility.Hidden;
         Player.IsEnabled=Prefs.IsEnabled=Shrink.IsEnabled=false;
         KeepTime.Focus();
         return false;
@@ -36,6 +38,7 @@ public partial class MainWindow
     {
         DiscardPanel.Visibility=Visibility.Collapsed;
         pending=null;
+        Player.Visibility=Visibility.Visible;
         Player.IsEnabled=Prefs.IsEnabled=Shrink.IsEnabled=true;
         Play.Focus();
     }
@@ -201,6 +204,8 @@ public partial class MainWindow
         Long.Text=Options.LongMinutes.ToString();
         colorChoice=Options.SparkColor;
         Cheer.Text=Options.CheerText ?? Festival.Message;
+        StartCue.IsChecked=!Options.HideStartCue;
+        ShowCountdown.IsChecked=!Options.HideCountdown;
         Pan.IsChecked=!Options.DisablePan;
         Sparkles.IsChecked=!Options.DisableSparkles;
         Effects.Visibility=Visibility.Collapsed;
@@ -234,7 +239,8 @@ public partial class MainWindow
             return;
         }
         string message=Festival.Sanitize(Cheer.Text);
-        ChangeSettings(Options with {DisablePan=Pan.IsChecked!=true,DisableSparkles=Sparkles.IsChecked!=true,
+        ChangeSettings(Options with {HideStartCue=StartCue.IsChecked!=true,HideCountdown=ShowCountdown.IsChecked!=true,
+            DisablePan=Pan.IsChecked!=true,DisableSparkles=Sparkles.IsChecked!=true,
             SparkColor=colorChoice,CheerText=message==Festival.Message?null:message,FocusMinutes=focus, ShortMinutes=shortRest, LongMinutes=longRest,
             Scene=choice, ReducedMotion=Quiet.IsChecked==true, PlayerEffectsOnly=DesktopFX.IsChecked!=true});
         ConfigureMotion();
