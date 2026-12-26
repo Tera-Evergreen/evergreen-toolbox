@@ -1,0 +1,28 @@
+<local:PassiveOverlay x:Class="Focus39.IntervalOverlay" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Focus39"
+ FontFamily="/Focus39;component/Fonts/#Quicksand" FontWeight="Bold" Foreground="{DynamicResource Ink}"
+ UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" SizeToContent="WidthAndHeight">
+ <Grid>
+ <Grid Name="Badge" Margin="3">
+  <Border Name="Shadow" CornerRadius="40" Background="#4D070C20" Margin="0,4,0,0"/>
+  <Border Name="Surface" CornerRadius="40" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1.5" Margin="0,0,0,4">
+   <Grid>
+    <StackPanel Name="Intro" Orientation="Horizontal" Margin="11,10,28,10">
+     <Border Background="{DynamicResource Action}" Width="58" Height="58" CornerRadius="29">
+      <Path Data="M0 0 L17 11 0 22Z" Stroke="{DynamicResource OnAction}" StrokeThickness="2" StrokeLineJoin="Round" Fill="{DynamicResource OnAction}" Margin="4,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+     </Border>
+     <TextBlock Name="Message" Margin="18,0,20,0" FontSize="26" VerticalAlignment="Center"/>
+     <Border Width="1.5" Height="29" Background="{DynamicResource FieldBorder}" CornerRadius="1"/>
+     <local:ClockFace x:Name="InitialTime" FontSize="28" Foreground="{DynamicResource Accent}" Margin="19,0,0,0" VerticalAlignment="Center"/>
+    </StackPanel>
+    <StackPanel Name="Counter" Visibility="Collapsed" Orientation="Horizontal" Margin="10,7,19,7">
+     <Image Source="can.png" Width="34" Height="37" RenderOptions.BitmapScalingMode="HighQuality"/>
+     <TextBlock Name="Label" Margin="5,0,14,0" Foreground="{DynamicResource Accent}" FontSize="15" VerticalAlignment="Center"/>
+     <local:ClockFace x:Name="Digits" FontSize="23" VerticalAlignment="Center"/>
+    </StackPanel>
+   </Grid>
+  </Border>
+ </Grid>
+ </Grid>
+</local:PassiveOverlay>

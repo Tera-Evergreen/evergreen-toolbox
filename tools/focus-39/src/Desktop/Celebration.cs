@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -55,15 +56,12 @@ public partial class MainWindow
 }
 
 // The windows paint only. They cannot take focus, intercept a click or appear in Alt+Tab.
-internal sealed class EffectWindow : Window
+internal class PassiveOverlay : Window
 {
     [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int GetStyle(IntPtr h,int index);
     [DllImport("user32.dll",EntryPoint="SetWindowLongW")] static extern int SetStyle(IntPtr h,int index,int style);
-    readonly Festival art;
-    readonly DispatcherTimer tick=new(DispatcherPriority.Background);
-    long start;
-    internal void SetColor(int color) => art.SetColor(color);
-    internal EffectWindow(bool victory,string? text=null,int color=2)
+
+    public PassiveOverlay()
     {
         WindowStyle=WindowStyle.None;
         ResizeMode=ResizeMode.NoResize;
@@ -72,20 +70,33 @@ internal sealed class EffectWindow : Window
         Topmost=true;
         ShowActivated=ShowInTaskbar=Focusable=IsHitTestVisible=false;
         WindowStartupLocation=WindowStartupLocation.Manual;
-        art=new Festival(victory,text,color);
-        Content=new Viewbox{Child=art};
         SourceInitialized+=(_,_)=>{
             var h=new WindowInteropHelper(this).Handle;
             const int noActivate=0x08000000, transparent=0x20, tool=0x80;
             SetStyle(h,-20,GetStyle(h,-20)|noActivate|transparent|tool);
         };
-        tick.Tick+=(_,_)=>UpdateFrame();
-        Closed+=(_,_)=>tick.Stop();
+    }
+}
+
+internal sealed class EffectWindow : PassiveOverlay
+{
+    readonly Festival art;
+    readonly DispatcherTimer expiry=new(DispatcherPriority.Normal);
+    TimeSpan lastFrame;
+    internal bool Rendering { get; private set; }
+    long start;
+    internal void SetColor(int color) => art.SetColor(color);
+    internal EffectWindow(bool victory,string? text=null,int color=2)
+    {
+        art=new Festival(victory,text,color);
+        Content=new Viewbox{Child=art};
+        expiry.Tick+=(_,_)=>Retire();
+        Closed+=(_,_)=>StopFrames();
     }
 
     internal void PlayAt(Point center,double scale,bool animated,Size? screen=null)
     {
-        tick.Stop();
+        StopFrames();
         Width=art.Width*scale;
         Height=art.Height*scale;
         var s=PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice
@@ -109,23 +120,38 @@ internal sealed class EffectWindow : Window
         var dip=PointFromScreen(center);
         Left+=dip.X-Width/2;
         Top+=dip.Y-Height/2;
-        start=Environment.TickCount64;
-        tick.Interval=TimeSpan.FromMilliseconds(animated?25:4200);
-        tick.Start();
+        start=Stopwatch.GetTimestamp();
+        expiry.Interval=TimeSpan.FromSeconds(art.Victory?4.15:.57);
+        expiry.Start(); // Also retire when the compositor pauses (e.g. a locked screen).
+        if(animated)
+        {
+            lastFrame=TimeSpan.MinValue;
+            Rendering=true;
+            CompositionTarget.Rendering+=UpdateFrame;
+        }
     }
     [DllImport("user32.dll",EntryPoint="GetDpiForSystem")]static extern uint SystemDpi();
 
-    void UpdateFrame()
+    void StopFrames()
     {
-        double t=(Environment.TickCount64-start)/1000.0;
-        if(t>=(art.Victory?4.15:.57))
-        {
-            tick.Stop();
-            Hide();
-            return;
-        }
-        art.DrawAt(t);
-        tick.Interval=TimeSpan.FromMilliseconds(25);
+        expiry.Stop();
+        if(!Rendering)return;
+        CompositionTarget.Rendering-=UpdateFrame;
+        Rendering=false;
+    }
+    void Retire()
+    {
+        StopFrames();
+        Hide();
+    }
+    void UpdateFrame(object? sender,EventArgs e)
+    {
+        var frame=((RenderingEventArgs)e).RenderingTime;
+        if(!Rendering || lastFrame==frame)return;
+        lastFrame=frame;
+        var elapsed=Stopwatch.GetElapsedTime(start);
+        if(elapsed>=expiry.Interval)Retire();
+        else art.DrawAt(elapsed.TotalSeconds);
     }
 }
 
@@ -152,12 +178,21 @@ internal sealed class Festival : FrameworkElement
     internal void SetColor(int id)=>colors=Palette(id);
     static readonly Geometry Star=Geometry.Parse("M0,-1 Q.12,-.15 1,0 Q.12,.15 0,1 Q-.12,.15 -1,0 Q-.12,-.15 0,-1Z");
     static readonly Geometry Heart=Geometry.Parse("M0,.95 C-.3,.63 -1,.17 -1,-.32 C-1,-.91 -.36,-1.14 0,-.57 C.36,-1.14 1,-.91 1,-.32 C1,.17 .3,.63 0,.95Z");
+    static readonly Lazy<BitmapImage> Sticker=new(() => {
+        var miku=new BitmapImage();
+        miku.BeginInit();
+        miku.UriSource=new Uri("pack://application:,,,/Focus39;component/cheer.png");
+        miku.DecodePixelWidth=620;
+        miku.CacheOption=BitmapCacheOption.OnLoad;
+        miku.EndInit();
+        miku.Freeze();
+        return miku;
+    });
     readonly BitmapImage? miku;
     internal const string Message="Congratulations, you earned a break!";
     internal const double SceneWidth=1100, SceneHeight=800;
     const double CX=SceneWidth/2, CY=SceneHeight/2;
-    readonly FormattedText? caption;
-    readonly Point captionOrigin;
+    readonly DrawingGroup? captionArt;
     internal Rect InkBounds {get;}
     internal Rect Banner {get;}
     internal static Size Fit(Size screen)
@@ -186,16 +221,10 @@ internal sealed class Festival : FrameworkElement
         if(!victory)return;
         outline=new Pen(colors[1],2.5);
         string message=Sanitize(text);
-        miku=new BitmapImage();
-        miku.BeginInit();
-        miku.UriSource=new Uri("pack://application:,,,/Focus39;component/cheer.png");
-        miku.DecodePixelWidth=620;
-        miku.CacheOption=BitmapCacheOption.OnLoad;
-        miku.EndInit();
-        miku.Freeze();
+        miku=Sticker.Value;
         var family=new FontFamily(new Uri("pack://application:,,,/"),"/Focus39;component/Fonts/#Quicksand");
         var typeface=new Typeface(family,FontStyles.Normal,FontWeights.Bold,FontStretches.Normal);
-        caption=new FormattedText(message,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
+        var caption=new FormattedText(message,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
             typeface,45,Brushes.White,1.0);
         int start=message.IndexOf(", ",StringComparison.Ordinal)+2;
         if(start>1 && start<message.Length)caption.SetForegroundBrush(colors[1],start,message.Length-start);
@@ -203,7 +232,10 @@ internal sealed class Festival : FrameworkElement
         // Center the visible glyphs instead of the font's asymmetric line box.
         var ink=caption.BuildGeometry(new Point()).Bounds;
         if(ink.IsEmpty || ink.Width<1)ink=new Rect(0,0,caption.Width,caption.Height);
-        captionOrigin=new Point(CX-ink.X-ink.Width/2,CY-ink.Y-ink.Height/2);
+        var captionOrigin=new Point(CX-ink.X-ink.Width/2,CY-ink.Y-ink.Height/2);
+        captionArt=new DrawingGroup();
+        using(var drawing=captionArt.Open())drawing.DrawText(caption,captionOrigin);
+        captionArt.Freeze();
         ink.Offset(captionOrigin.X,captionOrigin.Y);
         InkBounds=ink;
         Banner=new Rect(ink.X-52,CY-54,ink.Width+104,108);
@@ -267,18 +299,19 @@ internal sealed class Festival : FrameworkElement
         {
             if(time<0 || time>=.26)return default;
             double amplitude=amount*Math.Pow(1-time/.26,2);
-            return new Vector(amplitude*Math.Sin(69*time),amplitude*.75*Math.Sin(97*time));
+            return new Vector(.55*amplitude*Math.Sin(22*time),amplitude*Math.Sin(28*time));
         }
         double jump=Hop(t,.59,49)+Hop(t-.59,.41,25)+Hop(t-1,.31,11)
             +Hop(t-1.73,.52,35)+Hop(t-2.25,.35,15)+Hop(t-2.94,.50,27);
-        var shake=Kick(t,7)+Kick(t-.59,6)+Kick(t-1,3)+Kick(t-2.25,4)+Kick(t-3.44,3);
+        var shake=Kick(t,2.8)+Kick(t-.59,2.4)+Kick(t-1,1.2)+Kick(t-2.25,1.8)+Kick(t-3.44,1.2);
         return (jump,shake);
     }
 
     void Reward(DrawingContext d,double t)
     {
         var (jump,shake)=Animated?Motion(t):(0d,new Vector());
-        if(Animated)d.PushOpacity(Math.Clamp(Math.Min(t*7,(4.15-t)*2.2),0,1));
+        double opacity=Animated?Math.Clamp(Math.Min(t*7,(4.15-t)*2.2),0,1):1;
+        if(opacity<1)d.PushOpacity(opacity);
         d.PushTransform(new TranslateTransform(shake.X,shake.Y));
         if(Animated && t<2.95) Confetti(d,t);
         var shadow=Banner;
@@ -286,7 +319,7 @@ internal sealed class Festival : FrameworkElement
         d.DrawRoundedRectangle(PlateShadow,null,shadow,54,54);
         // Move the sticker as a single rigid object, using its feet as the pivot.
         double foot=Banner.Top+7-jump;
-        double angle=Animated?4.4*jump/49*Math.Cos(5.45*t):0;
+        double angle=Animated?2.7*jump/49*Math.Cos(5.45*t):0;
         d.PushTransform(new RotateTransform(angle,CX,foot));
         d.DrawImage(miku,new Rect(CX-145,foot-290,290,290));
         d.Pop();
@@ -299,31 +332,46 @@ internal sealed class Festival : FrameworkElement
         }
         d.Pop();
         // Keep the words steady, including during the landing impulses.
-        d.DrawText(caption!,captionOrigin);
-        if(Animated)d.Pop();
+        d.DrawDrawing(captionArt);
+        if(opacity<1)d.Pop();
     }
 
+    // Batch the paper into one path per color. Edge pieces shrink away without
+    // allocating a transform and an opacity layer per particle per frame.
     void Confetti(DrawingContext d,double t)
     {
-        for(int i=0;i<Flakes.Length;i++)
+        for(int color=0;color<colors.Length;color++)
         {
-            var q=Flakes[i];
-            double age=t-q.Delay;
-            if(age<=0)continue;
-            double x=q.X+Math.Sin(q.Angle)*q.Speed*(1-Math.Exp(-1.7*age))*.60+Math.Sin(9*age+i)*13;
-            double y=q.Y-Math.Cos(q.Angle)*q.Speed*age+475*age*age;
-            if(x<0||x>SceneWidth||y<0||y>SceneHeight)continue;
-            double fade=Math.Clamp(Math.Min(Math.Min(x,SceneWidth-x),Math.Min(y,SceneHeight-y))/65,0,1);
-            d.PushOpacity(fade);
-            if(i%7==0) Gleam(d,new Point(x,y),q.Size*1.22,age*q.Spin*.3,i,i%14==0);
-            else
+            var paper=new StreamGeometry { FillRule=FillRule.Nonzero };
+            using(var pen=paper.Open())
             {
-                d.PushTransform(new RotateTransform(q.Spin*age+i,x,y));
-                double w=q.Size*(.16+Math.Abs(Math.Cos(i+age*12)));
-                d.DrawRoundedRectangle(colors[i%6],null,new Rect(x-w/2,y-q.Size,w,q.Size*1.9),1.5,1.5);
-                d.Pop();
+                for(int i=color;i<Flakes.Length;i+=colors.Length)
+                {
+                    var q=Flakes[i];
+                    double age=t-q.Delay;
+                    if(age<=0)continue;
+                    double x=q.X+Math.Sin(q.Angle)*q.Speed*(1-Math.Exp(-1.7*age))*.60+Math.Sin(9*age+i)*13;
+                    double y=q.Y-Math.Cos(q.Angle)*q.Speed*age+475*age*age;
+                    double edge=Math.Min(Math.Min(x,SceneWidth-x),Math.Min(y,SceneHeight-y));
+                    if(edge<=0)continue;
+                    double size=q.Size*Math.Min(1,edge/65);
+                    var center=new Point(x,y);
+                    if(i%7==0)
+                    {
+                        Gleam(d,center,size*1.22,age*q.Spin*.3,i,i%14==0);
+                        continue;
+                    }
+                    var (sin,cos)=Math.SinCos((q.Spin*age+i)*Math.PI/180);
+                    var right=new Vector(cos,sin)*(size*.5*(.16+Math.Abs(Math.Cos(i+age*12))));
+                    var down=new Vector(-sin,cos)*(size*.95);
+                    pen.BeginFigure(center-right-down,true,true);
+                    pen.LineTo(center+right-down,false,false);
+                    pen.LineTo(center+right+down,false,false);
+                    pen.LineTo(center-right+down,false,false);
+                }
             }
-            d.Pop();
+            paper.Freeze();
+            d.DrawGeometry(colors[color],null,paper);
         }
     }
 }

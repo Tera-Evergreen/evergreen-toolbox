@@ -13,11 +13,10 @@ internal static class Program
         using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, key, out bool first);
         if (!first) { signal.Set(); return; }
 
-        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         var app = new Application();
         string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Focus39Chibi", "timer.json");
-        if (measuring) profile=Path.Combine(AppContext.BaseDirectory,"..","artifacts","trial.json");
+        if (measuring) profile=Path.Combine(Path.GetTempPath(),"Focus39-Bench-"+Guid.NewGuid()+".json");
         var window = new MainWindow(profile);
         if (measuring)
         {
@@ -36,5 +35,10 @@ internal static class Program
             })), null, Timeout.Infinite, false);
         app.Run(window);
         wait.Unregister(null);
+        if (measuring)
+        {
+            File.Delete(profile);
+            File.Delete(profile+".bak");
+        }
     }
 }

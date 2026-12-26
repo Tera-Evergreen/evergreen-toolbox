@@ -56,7 +56,20 @@ public static class StateStore
         return new TimerState();
     }
 
-    public static bool Save(string path, TimerState state)
+    public static bool Save(string path, TimerState state) => Save(path,state.Capture());
+
+    // Capture on the caller's thread. Neither the clock nor the UI crosses threads.
+    public static Task<bool> QueueSave(string path,TimerState state,Task previous)
+    {
+        var snapshot=state.Capture();
+        return Task.Run(async () => {
+            // Wait for ordering only. A failed or cancelled predecessor must not poison later checkpoints.
+            await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            return Save(path,snapshot);
+        });
+    }
+
+    private static bool Save(string path, Snapshot snapshot)
     {
         string? temp = null;
         try
@@ -72,7 +85,7 @@ public static class StateStore
             using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 temp = staging;
-                JsonSerializer.Serialize(stream, state.Capture(), SaveJson.Default.Snapshot);
+                JsonSerializer.Serialize(stream, snapshot, SaveJson.Default.Snapshot);
                 stream.Flush(flushToDisk: true);
             }
 

@@ -13,11 +13,21 @@ class Trial
 {
     [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int Style(IntPtr h,int index);
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
+    {
+        var scratch = Directory.CreateTempSubdirectory("Focus39-Desktop-");
+        try
+        {
+            if(args.Contains("--motion")) MotionBench.Run(args, scratch.FullName);
+            else Run(scratch.FullName, args.Contains("--screenshots"));
+        }
+        finally { scratch.Delete(recursive:true); }
+    }
+
+    static void Run(string root, bool capture)
     {
         var app = new Application();
-        string root=Path.GetFullPath("artifacts");
-        Directory.CreateDirectory(root);
+        var shots = capture ? Directory.CreateDirectory(Path.Combine("artifacts","windows")).FullName : null;
         var file=Path.Combine(root,Guid.NewGuid()+".json");
         MainWindow window=new(file);
         T Find<T>(string name) where T:class => (T)window.FindName(name);
@@ -42,9 +52,10 @@ class Trial
         {
             var img=new RenderTargetBitmap((int)(view.ActualWidth*scale),(int)(view.ActualHeight*scale),96*scale,96*scale,PixelFormats.Pbgra32);
             img.Render(view);
+            if(shots==null)return;
             var enc=new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(img));
-            using var stream=File.Create(Path.Combine(root,name+".png"));
+            using var stream=File.Create(Path.Combine(shots,name+".png"));
             enc.Save(stream);
         }
         window.ShowInTaskbar=false;
@@ -93,6 +104,7 @@ class Trial
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }
             Themed(3);
+            var originalArt=Find<ImageBrush>("Sleeve").ImageSource;
             double numericWidth=face.ActualWidth;
             var match=new Typeface(face.FontFamily,FontStyles.Normal,FontWeights.Bold,FontStretches.Normal);
             Check(match.TryGetGlyphTypeface(out var font) && font.FontUri.ToString().Contains("Quicksand-Bold.ttf",StringComparison.OrdinalIgnoreCase),"Quicksand Bold resolves from the app");
@@ -110,6 +122,28 @@ class Trial
             window.Aim(new Point(1000,100));
             await Task.Delay(500);
             Check(!window.Animating,"Tilt stops at rest");
+            Check(Find<FrameworkElement>("Full").CacheMode==null,"Release the motion cache at rest");
+            Vector Sweep(int hz)
+            {
+                var speed=new Vector();
+                for(int i=0;i<hz/2;i++)speed=MainWindow.DragResponse(speed,new Vector(810d/hz,-230d/hz),1d/hz);
+                return speed;
+            }
+            Check((Sweep(30)-Sweep(120)).Length<1e-8,"Drag response independent of frame rate");
+            Check(MainWindow.Rebound(0)==0 && MainWindow.Rebound(.06) is >.2 and <.4 &&
+                Math.Abs(MainWindow.Rebound(.22))<.025 && MainWindow.Rebound(.42)==0,"Soft landing stops cleanly");
+            window.MoveBoardTo(new Point(-9860,-9890),new Rect(-10000,-10000,1600,1200));
+            await Task.Delay(125);
+            var board=Find<Grid>("Board");
+            var raised=board.RenderTransform.Value;
+            window.ReleaseBoard(new Point(window.Width/2,window.Height/2));
+            Check(board.RenderTransform.Value==raised,"Release starts at the lifted pose");
+            await Task.Delay(570);
+            Check(!window.Animating && board.RenderTransform.Value.IsIdentity,"Release returns to rest");
+            window.Aim(new Point(1,1));
+            window.WindowState=WindowState.Minimized;
+            Check(!window.Animating,"No board updates when minimized");
+            window.WindowState=WindowState.Normal;
             window.ApplyPose(default,default,0,0);
             var panel=new Festival(true);
             var click=new Festival(false);
@@ -133,6 +167,12 @@ class Trial
             var apex=Festival.Motion(.295);
             Check(apex.Height>48 && Festival.Motion(.59).Height<.01 && Festival.Motion(.81).Height>22,"Two airborne peaks and landing");
             Check(takeoff.Shake.Length>1 && Festival.Motion(.62).Shake.Length>1 && apex.Shake.Length==0,"Short camera impulses settle");
+            foreach(int hz in new[]{30,60,120})
+            {
+                var samples=Enumerable.Range(0,4*hz).Select(i=>Festival.Motion((double)i/hz).Shake).ToArray();
+                double step=samples.Zip(samples.Skip(1),(a,b)=>(b-a).Length).Max();
+                Check(step<=2.1 && samples.Max(s=>s.Length)<2.3,$"Gentle impacts at {hz} Hz");
+            }
             Snapshot(panel,"cheer-apex",.295);
             Snapshot(panel,"cheer-impact",.615);
             Snapshot(panel,"victory",.88);
@@ -147,7 +187,13 @@ class Trial
             Check((Style(new WindowInteropHelper(overlay).Handle,-20)&bits)==bits && !overlay.IsActive,"Click through, no activation, tool window");
             await Task.Delay(760);
             Check(!overlay.IsVisible,"Spark overlay retires");
+            Check(!overlay.Rendering,"No render callback after overlay expiry");
+            overlay.PlayAt(new Point(-9700,-9800),1,true);
+            overlay.PlayAt(new Point(-9700,-9800),1,false);
+            Check(!overlay.Rendering,"Still replay stops animated overlay");
+            overlay.PlayAt(new Point(-9700,-9800),1,true);
             overlay.Close();
+            Check(!overlay.Rendering,"Closing an active overlay stops rendering");
             Capture("zoom",1.5);
             Capture("scaled",1.25);
             var sound=new SoundPlayer(Application.GetResourceStream(
@@ -183,10 +229,12 @@ class Trial
             Capture("lime-settings");
             KeyPress(Key.Escape);
             Themed(3);
+            Check(ReferenceEquals(originalArt,Find<ImageBrush>("Sleeve").ImageSource),"Returning to the opening scene reuses the decoded portrait");
             Click("Prefs");
             Choose(4);
             Click("SaveButton");
             Themed(4);
+            Check(await window.PendingSave,"Artwork save finished");
             Check(StateStore.Load(file,out _).Settings.Scene==4,"Save selected scene");
             Click("ShortTab");
             Themed(4);
@@ -239,6 +287,11 @@ class Trial
             Click("Play");
             Click("ResetButton");
             Check(Find<Border>("DiscardPanel").IsVisible,"Guard active interval");
+            Capture("discard");
+            var keep=Find<Button>("KeepTime");
+            var discard=Find<Button>("DiscardTime");
+            Check(keep.Style==Find<Button>("Play").Style && discard.Style==keep.Style &&
+                keep.ActualHeight==discard.ActualHeight && keep.ActualHeight>=56,"Start and confirmation buttons share full-height capsules");
             KeyPress(Key.Escape);
             Check(Find<TextBlock>("ActionName").Text=="Pause","Keep active timer on escape");
             Click("Shrink");
@@ -309,6 +362,7 @@ class Trial
             Capture("effects-custom");
             Click("SaveButton");
             window.Aim(new Point(0,0));
+            Check(await window.PendingSave,"Preferences save finished");
             var personalized=StateStore.Load(file,out _).Settings;
             Check(!window.Animating && personalized.DisablePan && !personalized.DisableSparkles && personalized.SparkColor==5 && personalized.CheerText=="Great work!","Custom cheer and rose with panning off");
             Check(window.DesktopListening==SystemParameters.ClientAreaAnimation,"Desktop mouse registration follows system preference");
@@ -327,9 +381,123 @@ class Trial
             Check(!window.DesktopListening && !app.Windows.OfType<EffectWindow>().Any(),"Opt-out removes registration and overlays");
             window.Close();
             Check(StateStore.Load(file,out _).Settings.PlayerEffectsOnly,"In-player-only selection survives closing");
+
+            var isolated=new TimerState();
+            isolated.Apply(isolated.Settings with { PlayerEffectsOnly=true, Sound=false });
+            StateStore.Save(file,isolated);
+            window=new MainWindow(file){WindowStartupLocation=WindowStartupLocation.Manual,ShowActivated=false,Left=20,Top=50};
+            app.MainWindow=window;
+            window.Show();
+            await Task.Delay(125);
+            Check(!app.Windows.OfType<IntervalOverlay>().Any(),"No overlay at launch");
+            Click("Play");
+            var hud=app.Windows.OfType<IntervalOverlay>().Single();
+            await Task.Delay(225);
+            Check(hud.IsVisible && hud.Announcing && hud.Message.Text=="Focus started" && hud.InitialTime.Text=="25:00","Start banner");
+            Check((Style(new WindowInteropHelper(hud).Handle,-20)&bits)==bits && !hud.IsActive &&
+                !hud.ShowInTaskbar && hud.Topmost,"Banner is topmost, click-through and nonactivating");
+            var workArea=SystemParameters.WorkArea;
+            Rect ScreenRect()=>new(hud.Left,hud.Top,hud.ActualWidth,hud.ActualHeight);
+            var cue=ScreenRect();
+            Console.WriteLine("Cue bounds "+cue+" Work area "+workArea);
+            Check(Math.Abs(cue.X+cue.Width/2-workArea.X-workArea.Width/2)<3 &&
+                Math.Abs(cue.Y+cue.Height/2-workArea.Y-workArea.Height/2)<3,"Start cue centered");
+            Render((FrameworkElement)hud.Content,"start-cue",1.5);
+            window.Left=workArea.Right-window.Width;
+            Click("ResetButton");
+            Capture("discard-midnight",1.25);
+            Click("KeepTime");
+            window.WindowState=WindowState.Minimized;
+            await Task.Delay(1550);
+            var clockBox=ScreenRect();
+            Console.WriteLine("Countdown bounds "+clockBox);
+            Check(hud.IsVisible && !hud.Announcing && hud.Digits.Text==Find<ClockFace>("Clock").Text &&
+                hud.Digits.Text!="25:00" && workArea.Contains(clockBox) && Math.Abs(clockBox.Right-workArea.Right+18)<4,
+                "Live top-right counter while minimized");
+            Render((FrameworkElement)hud.Content,"countdown",1.5);
+            window.WindowState=WindowState.Normal;
+            Click("Play");
+            Check(!hud.IsVisible,"Pause hides countdown");
+            Click("Shrink");
+            Click("MiniPlay");
+            Check(hud.IsVisible && hud.Message.Text=="Focus resumed","Resume from mini player");
+            Click("MiniPlay");
+            await Task.Delay(1630);
+            Check(!hud.IsVisible && !hud.Announcing,"A cancelled banner cannot reopen the countdown");
+            KeyPress(Key.Escape);
+            Click("Prefs");
+            Click("EffectsPage");
+            Find<CheckBox>("StartCue").IsChecked=false;
+            Find<CheckBox>("Quiet").IsChecked=true;
+            Click("SaveButton");
+            Click("Play");
+            Check(!hud.Announcing && hud.IsVisible,"Countdown alone works with reduced motion");
+            Click("Skip");
+            Click("DiscardTime");
+            Check(!hud.IsVisible,"Discard dismisses the overlay");
+            Click("Play");
+            Check(hud.IsVisible && hud.Label.Text=="Short break" && hud.Digits.Text=="05:00","Break time and phase");
+            Render((FrameworkElement)hud.Content,"countdown-break",1.5);
+            Click("Prefs");
+            Click("EffectsPage");
+            Find<CheckBox>("ShowCountdown").IsChecked=false;
+            Click("SaveButton");
+            Check(!hud.IsVisible,"Countdown preference takes effect immediately");
+            Click("Play");
+            Click("Play");
+            Check(!hud.IsVisible,"Start with both overlay preferences off");
+            Click("Prefs");
+            Click("EffectsPage");
+            Find<CheckBox>("StartCue").IsChecked=true;
+            Click("SaveButton");
+            Click("Play");
+            Click("Play");
+            Check(hud.IsVisible && hud.Announcing && hud.Badge.Opacity==1,"Still banner during reduced motion");
+            await Task.Delay(1710);
+            Check(!hud.IsVisible,"Banner only retires");
+            window.Close();
+            Check(!app.Windows.OfType<IntervalOverlay>().Any() && StateStore.Load(file,out _).Settings.HideCountdown,
+                "Close removes the interval window and preserves the preference");
+            Check(IntervalOverlay.Position(new Rect(-1600,0,1600,900),new Rect(-400,0,400,500),new Size(200,65),18,false)
+                ==new Point(-1582,18),"Player overlap moves countdown to left corner on a secondary monitor");
+
+            isolated.Apply(isolated.Settings with {FocusMinutes=120,ReducedMotion=true});
+            StateStore.Save(file,isolated);
+            window=new MainWindow(file){WindowStartupLocation=WindowStartupLocation.Manual,ShowActivated=false,Left=20,Top=50};
+            app.MainWindow=window;
+            window.Show();
+            await Task.Delay(100);
+            Click("Play");
+            hud=app.Windows.OfType<IntervalOverlay>().Single();
+            Check(hud.InitialTime.Text=="120:00" && hud.InitialTime.ActualWidth>90,"Three-digit minute banner");
+            if(SystemParameters.VirtualScreenLeft < -900)
+            {
+                window.Left=SystemParameters.VirtualScreenLeft+24;
+                await Task.Delay(2100);
+                Check(hud.IsVisible && !hud.Announcing && hud.Left+hud.ActualWidth<=0 && hud.Digits.Text.Length==6,
+                    "Counter follows player to left-hand monitor");
+                Render((FrameworkElement)hud.Content,"countdown-wide",1.5);
+            }
+            window.Close();
+            Check(!app.Windows.OfType<IntervalOverlay>().Any(),"Closing a running timer retires the overlay");
+
+            isolated.Select(Phase.ShortBreak);
+            isolated.Start(0);
+            isolated.Tick(298700,DateTime.Now);
+            StateStore.Save(file,isolated);
+            window=new MainWindow(file){WindowStartupLocation=WindowStartupLocation.Manual,ShowActivated=false,Left=20,Top=50};
+            app.MainWindow=window;
+            window.Show();
+            await Task.Delay(100);
+            Click("Play");
+            hud=app.Windows.OfType<IntervalOverlay>().Single();
+            Click("ResetButton");
+            await Task.Delay(1890);
+            Check(!hud.IsVisible && !hud.Announcing && !Find<Border>("DiscardPanel").IsVisible &&
+                Find<ClockFace>("Clock").Text=="120:00","Natural expiry dismisses banner and pending discard");
+            window.Close();
           }catch(Exception ex){Console.WriteLine(ex);Environment.ExitCode=1;}
           finally{
-            foreach(string ext in new[]{"",".bak"})File.Delete(file+ext);
             app.Shutdown(Environment.ExitCode);
           }
         };

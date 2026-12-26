@@ -7,7 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
-using System.Windows.Threading;
+using System.Diagnostics;
 
 namespace Focus39;
 
@@ -30,11 +30,12 @@ public partial class MainWindow
     [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor,ref MonitorData info);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
 
-    readonly DispatcherTimer frames=new(DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(24)};
-    bool dragging, listening, attached;
-    long lastMotion, previousFrame, landing;
-    Point pickedAt, previousCursor;
-    Vector offset, lean, target, inertia;
+    bool dragging, listening, attached, cursorPending;
+    long previousFrame, landing;
+    double lift;
+    Point pickedAt;
+    Vector offset, lean, target, inertia, travel;
+    TimeSpan lastRender;
     IntPtr handle, buffer;
     HwndSource? source;
     bool EffectsAllowed => !Options.ReducedMotion && SystemParameters.ClientAreaAnimation;
@@ -56,7 +57,10 @@ public partial class MainWindow
         attached=true;
         handle=new WindowInteropHelper(this).Handle;
         source=HwndSource.FromHwnd(handle);
-        frames.Tick+=AnimateBoard;
+        StateChanged+=(_,_)=>{
+            if(WindowState==WindowState.Minimized) ResetPose();
+            UpdateInterval();
+        };
         SystemParameters.StaticPropertyChanged+=AnimationPreference;
         ConfigureMotion();
     }
@@ -109,7 +113,7 @@ public partial class MainWindow
             Marshal.FreeHGlobal(buffer);
             buffer=IntPtr.Zero;
         }
-        frames.Stop();
+        SleepFrames();
         ClearOverlays();
     }
 
@@ -121,12 +125,17 @@ public partial class MainWindow
         if(read==uint.MaxValue || read<header+8 || Marshal.ReadInt32(buffer)!=0) return IntPtr.Zero;
         // Down flags only. No key data, device ID, application identity or input history.
         bool click=(Marshal.ReadInt16(buffer,(int)header+4)&0x15)!=0;
-        long now=Environment.TickCount64;
-        if(Options.DisablePan && (!click || Options.DisableSparkles))return IntPtr.Zero;
-        if(!click && (now-lastMotion<24 || dragging || WindowState==WindowState.Minimized))return IntPtr.Zero;
-        if(!GetCursorPos(out var cursor))return IntPtr.Zero;
-        lastMotion=now;
-        HandlePointer(cursor.Point,click);
+        // During motion, sample the latest position once per render, including the final packet.
+        // A click always needs its own coordinates even when the player is minimized.
+        if(click && !Options.DisableSparkles)
+        {
+            if(GetCursorPos(out var pt))HandlePointer(pt.Point,true);
+        }
+        else if(!Options.DisablePan && !dragging && WindowState!=WindowState.Minimized)
+        {
+            if(Animating)cursorPending=true;
+            else if(GetCursorPos(out var cursor))HandlePointer(cursor.Point,false);
+        }
         return IntPtr.Zero;
     }
 
@@ -136,7 +145,7 @@ public partial class MainWindow
         if(!dragging && WindowState!=WindowState.Minimized)Aim(PointFromScreen(point));
     }
 
-    internal bool Animating => frames.IsEnabled;
+    internal bool Animating {get; private set;}
     internal void Aim(Point p)
     {
         if(!MotionAllowed)return;
@@ -166,7 +175,7 @@ public partial class MainWindow
             node=node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
         }
         if(!GetCursorPos(out var cursor)||!GetWindowRect(handle,out var box))return;
-        pickedAt=previousCursor=cursor.Point;
+        pickedAt=cursor.Point;
         offset=pickedAt-new Point(box.Left,box.Top);
         CaptureMouse();
         e.Handled=true;
@@ -180,21 +189,28 @@ public partial class MainWindow
             return;
         }
         if(e.LeftButton!=MouseButtonState.Pressed){ReleaseMouseCapture();return;}
-        if(!GetCursorPos(out var cursor)||!GetWindowRect(handle,out var box))return;
-        var p=cursor.Point;
-        if(!dragging && (p-pickedAt).LengthSquared<9)return;
-        dragging=true;
-        var work=MonitorBounds(cursor);
-        var point=Constrain(p-offset,new Size(box.Right-box.Left,box.Bottom-box.Top),work);
-        SetWindowPos(handle,IntPtr.Zero,(int)point.X,(int)point.Y,0,0,0x15);
-        if(MotionAllowed)
+        if(!GetCursorPos(out var cursor))return;
+        if(!dragging && (cursor.Point-pickedAt).LengthSquared<9)return;
+        MoveBoardTo(cursor.Point-offset,MonitorBounds(cursor));
+    }
+
+    internal void MoveBoardTo(Point origin, Rect work)
+    {
+        if(!GetWindowRect(handle,out var box))return;
+        var point=Constrain(origin,new Size(box.Right-box.Left,box.Bottom-box.Top),work);
+        var delta=point-new Point(box.Left,box.Top);
+        if(delta.LengthSquared<1)return;
+        if(!SetWindowPos(handle,IntPtr.Zero,(int)point.X,(int)point.Y,0,0,0x15))return;
+        if(!dragging)
         {
-            var delta=p-previousCursor;
-            if(delta.LengthSquared>0)
-                inertia=new Vector(Math.Clamp(delta.X/24,-1,1),Math.Clamp(delta.Y/24,-1,1));
-            WakeFrames();
+            dragging=true;
+            landing=0;
+            cursorPending=false;
+            travel=default;
         }
-        previousCursor=p;
+        if(!MotionAllowed)return;
+        travel+=delta;
+        WakeFrames();
     }
 
     internal static Point Constrain(Point p,Size size,Rect work) => new(
@@ -207,53 +223,102 @@ public partial class MainWindow
     }
     void LostGrip(object sender,MouseEventArgs e)
     {
-        if(!dragging || IsMouseCaptured)return;
+        if(!IsMouseCaptured && dragging)ReleaseBoard(e.GetPosition(this));
+    }
+    internal void ReleaseBoard(Point pointer)
+    {
+        if(!dragging)return;
         dragging=false;
-        if(!MotionAllowed)return;
-        landing=Environment.TickCount64;
-        Aim(e.GetPosition(this));
+        if(!MotionAllowed || WindowState==WindowState.Minimized)return;
+        landing=Stopwatch.GetTimestamp();
+        travel=default;
+        Aim(pointer);
         WakeFrames();
     }
 
     void WakeFrames()
     {
-        if(frames.IsEnabled)return;
-        previousFrame=Environment.TickCount64;
-        frames.Start();
+        if(Animating)return;
+        // Allocate a texture only for a view that actually moves.
+        var view=Options.Compact ? Mini : Full;
+        view.CacheMode??=new BitmapCache();
+        previousFrame=Stopwatch.GetTimestamp();
+        lastRender=TimeSpan.MinValue;
+        CompositionTarget.Rendering+=AnimateBoard;
+        Animating=true;
+    }
+    void SleepFrames()
+    {
+        if(!Animating)return;
+        CompositionTarget.Rendering-=AnimateBoard;
+        // Keep the clock and labels sharp at rest, including at fractional display scales.
+        Full.CacheMode=Mini.CacheMode=null;
+        Animating=false;
     }
     void ResetPose()
     {
-        frames.Stop();
-        target=lean=inertia=default;
+        SleepFrames();
+        cursorPending=false;
+        target=lean=inertia=travel=default;
+        lift=0;
         landing=0;
         ApplyPose(default,default,0,0);
     }
+
+    // Velocity over the frame, independent of the number of mouse packets.
+    internal static Vector DragResponse(Vector current,Vector distance,double dt)
+    {
+        var velocity=distance/(dt*1250);
+        if(velocity.LengthSquared>1)velocity.Normalize();
+        return current+(velocity-current)*(1-Math.Exp(-18*dt));
+    }
+
+    internal static double Rebound(double seconds) =>
+        seconds is >=0 and <.42 ? Math.Sin(20*seconds)*Math.Exp(-12*seconds)*Math.Pow(1-seconds/.42,2) : 0;
+
     void AnimateBoard(object? sender,EventArgs e)
     {
-        long now=Environment.TickCount64;
-        double dt=Math.Clamp((now-previousFrame)*.001,.001,.12);
+        var frame=((RenderingEventArgs)e).RenderingTime;
+        if(!Animating || frame==lastRender)return;
+        lastRender=frame;
+        if(cursorPending)
+        {
+            cursorPending=false;
+            if(!dragging && listening && GetCursorPos(out var cursor))Aim(PointFromScreen(cursor.Point));
+        }
+        long now=Stopwatch.GetTimestamp();
+        double dt=Math.Clamp(Stopwatch.GetElapsedTime(previousFrame,now).TotalSeconds,.001,.1);
         previousFrame=now;
-        double time=(now-landing)*.001;
-        if(time>.56 || dragging)landing=0;
-        double bounce=landing==0?0:Math.Exp(-8*time)*Math.Sin(32*time);
-        lean+=(target-lean)*(1-Math.Exp(-18*dt));
-        inertia*=Math.Exp(-8*dt);
-        bool settled=(target-lean).LengthSquared<.0002 && inertia.LengthSquared<.0002 && landing==0;
-        if(settled){lean=target;inertia=default;frames.Stop();}
-        ApplyPose(lean,inertia,bounce,dragging?1:0);
+        double time=landing==0 ? 0 : Stopwatch.GetElapsedTime(landing,now).TotalSeconds;
+        if(time>=.42)landing=0;
+        double bounce=Rebound(time);
+        lean+=(target-lean)*(1-Math.Exp(-23*dt));
+        inertia=DragResponse(inertia,travel,dt);
+        travel=default;
+        double goal=dragging?1:0;
+        lift+=(goal-lift)*(1-Math.Exp(-19*dt));
+        if((target-lean).LengthSquared<.000025 && inertia.LengthSquared<.000025 &&
+            Math.Abs(lift-goal)<.005 && landing==0)
+        {
+            lean=target;
+            inertia=default;
+            lift=goal;
+            SleepFrames();
+        }
+        ApplyPose(lean,inertia,bounce,lift);
     }
 
     // Orthographic projection of a rigid 3D plane keeps WPF text and hit testing live.
     internal void ApplyPose(Vector look,Vector speed,double bounce,double lift)
     {
-        double roll=look.X*.36+speed.X*.95+bounce*.78;
+        double roll=look.X*.25+speed.X*.52+bounce*.38;
         var rotation=Matrix3D.Identity;
-        rotation.Rotate(new Quaternion(new Vector3D(1,0,0),-4*look.Y-6*speed.Y+8*bounce));
-        rotation.Rotate(new Quaternion(new Vector3D(0,1,0),5*look.X+7*speed.X-4*bounce));
+        rotation.Rotate(new Quaternion(new Vector3D(1,0,0),-3.6*look.Y-4*speed.Y+5*bounce));
+        rotation.Rotate(new Quaternion(new Vector3D(0,1,0),4.5*look.X+5*speed.X-2*bounce));
         rotation.Rotate(new Quaternion(new Vector3D(0,0,1),roll));
-        double size=1+lift*.006-bounce*.008;
+        double size=1+lift*.004-bounce*.003;
         Pose.Matrix=new Matrix(rotation.M11*size,rotation.M12*size,rotation.M21*size,rotation.M22*size,
-            look.X*2-speed.X*2,look.Y*1.6+3*bounce-2*lift);
+            look.X*1.8-speed.X*1.6,look.Y*1.4+2*bounce-1.5*lift);
         Depth.X=-look.X*2-speed.X;
         Depth.Y=5-look.Y*1.5+lift-bounce*2;
         Shade.X=Depth.X*1.5;

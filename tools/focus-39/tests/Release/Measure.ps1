@@ -1,4 +1,4 @@
-param([int]$Count=10,[int]$Idle=60,[string]$Build="dist")
+param([int]$Count=10,[int]$Idle=60,[string]$Build="dist/windows")
 $ErrorActionPreference='Stop'
 function Start-FocusTrial {
     $info=[Diagnostics.ProcessStartInfo]::new((Resolve-Path (Join-Path $Build Focus39.exe)).Path)

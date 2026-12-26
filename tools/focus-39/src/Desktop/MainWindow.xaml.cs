@@ -31,14 +31,23 @@ public partial class MainWindow : Window
     Preferences Options => timer.Settings;
     int shownScene;
     long lastSave;
+    internal Task<bool> PendingSave { get; private set; } = Task.FromResult(true);
+    readonly (int Height, BitmapSource? Image)[] portraits=new (int, BitmapSource?)[Files.Length];
     SoundPlayer? chime;
     bool Editing => SettingsPane.Visibility == Visibility.Visible;
 
     public MainWindow(string path)
     {
         this.path = path;
+        int height=PortraitHeight();
         var reading = Task.Run(() => {
             var state = StateStore.Load(path, out var message);
+            // Decode only the opening portrait while WPF builds the controls.
+            if(!state.Settings.Compact)
+            {
+                int scene=SceneFor(state.Settings.Scene,state.Phase);
+                Portrait(scene,height);
+            }
             return (state, message);
         });
         InitializeComponent();
@@ -60,10 +69,14 @@ public partial class MainWindow : Window
         };
         Closed += (_,_) => {
             SystemEvents.PowerModeChanged -= PowerChanged;
+            interval?.Close();
+            interval=null;
             StopMotion();
             pulse.Stop();
             timer.Tick(Environment.TickCount64, DateTime.Now);
-            Checkpoint();
+            // Finish the last atomic write before releasing the single-instance lock.
+            PendingSave.GetAwaiter().GetResult();
+            StateStore.Save(path,timer);
             chime?.Dispose();
         };
     }
@@ -76,7 +89,13 @@ public partial class MainWindow : Window
     void Checkpoint()
     {
         lastSave = Environment.TickCount64;
-        if(!StateStore.Save(path, timer)) Notice.Text="Couldn’t save. Check your local storage.";
+        PendingSave=StateStore.QueueSave(path,timer,PendingSave);
+        ReportFailure(PendingSave);
+    }
+
+    async void ReportFailure(Task<bool> save)
+    {
+        if(!await save && save==PendingSave && IsLoaded) Notice.Text="Couldn’t save. Check your local storage.";
     }
 
     bool Reconcile()
@@ -98,6 +117,7 @@ public partial class MainWindow : Window
         {
             if(timer.Mode==Mode.Running && now-lastSave>=30000) Checkpoint();
             PaintTime();
+            UpdateInterval();
         }
         return finished;
     }
@@ -132,7 +152,7 @@ public partial class MainWindow : Window
         pulse.Start();
     }
 
-    void Refresh()
+    void Refresh(Mode? startingFrom=null)
     {
         PaintTime();
         ShowScene();
@@ -153,7 +173,13 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(MiniPin,(string)Pin.ToolTip);
         for(int i=0;i<4;i++) Cans.Children[i].Opacity = i<timer.Cans?1:.29;
         SetCount.Text = $"{timer.Cans} / 4";
+        UpdateInterval(startingFrom);
     }
+
+    static int SceneFor(int selection,Phase phase) => selection!=0 ? selection : phase switch {
+        Phase.ShortBreak=>1, Phase.LongBreak=>5, _=>3 };
+
+    int PortraitHeight() => Math.Clamp((int)Math.Ceiling(524*VisualTreeHelper.GetDpi(this).DpiScaleY),524,1536);
 
     internal static BitmapSource LoadScene(int scene,int height,string folder)
     {
@@ -195,11 +221,25 @@ public partial class MainWindow : Window
         return art;
     }
 
+    // Cache by requested height. A smaller custom JPEG can decode below that height.
+    BitmapSource? Portrait(int scene,int height)
+    {
+        ref var cached=ref portraits[scene];
+        if(cached.Height==height)return cached.Image;
+        try
+        {
+            var image=LoadScene(scene,height,Path.Combine(AppContext.BaseDirectory,"scenes"));
+            cached=(height,image);
+            return image;
+        }
+        catch(Exception ex) when(ex is IOException or FileFormatException or NotSupportedException or ArgumentException)
+        { return null; }
+    }
+
     void ShowScene()
     {
         int selection=Editing ? choice : Options.Scene;
-        int scene = selection!=0 ? selection : timer.Phase switch {
-            Phase.ShortBreak=>1, Phase.LongBreak=>5, _=>3 };
+        int scene=SceneFor(selection,timer.Phase);
         if(activeTheme!=scene)
         {
             var colors=SceneTheme.For(scene).BrushesForScene();
@@ -220,16 +260,12 @@ public partial class MainWindow : Window
         if(Options.Compact) return;
         SceneName.Text = Names[scene];
         SceneCode.Text = $"SCENE   0{scene}   /   05" + (selection==0?"     •     AUTO":"");
-        if(scene==shownScene) return;
-        try
-        {
-            int resolution=(int)Math.Ceiling(524*VisualTreeHelper.GetDpi(this).DpiScaleY);
-            Sleeve.ImageSource=LoadScene(scene,Math.Clamp(resolution,524,1536),Path.Combine(AppContext.BaseDirectory,"scenes"));
-            if(shownScene!=0 && !Options.ReducedMotion && SystemParameters.ClientAreaAnimation)
-                Artwork.BeginAnimation(OpacityProperty,new DoubleAnimation(.48,1,TimeSpan.FromMilliseconds(185)) { FillBehavior=FillBehavior.Stop });
-        }
-        catch(Exception ex) when(ex is IOException or FileFormatException or NotSupportedException or ArgumentException)
-        { Sleeve.ImageSource=null; Notice.Text="Artwork unavailable. Timer ready."; }
+        int resolution=PortraitHeight();
+        if(scene==shownScene && portraits[scene].Height==resolution) return;
+        Sleeve.ImageSource=Portrait(scene,resolution);
+        if(Sleeve.ImageSource==null) Notice.Text="Artwork unavailable. Timer ready.";
+        else if(shownScene!=0 && EffectsAllowed)
+            Artwork.BeginAnimation(OpacityProperty,new DoubleAnimation(.48,1,TimeSpan.FromMilliseconds(185)) { FillBehavior=FillBehavior.Stop });
         shownScene=scene;
     }
 
