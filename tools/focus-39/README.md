@@ -1,12 +1,22 @@
 # Focus 39
 
-A Pomodoro timer for Windows that keeps you company while you work. Start a 25-minute focus session, fill a row of four soda cans and earn a longer break.
+A Pomodoro timer for Windows, iOS and Android. Start a 25-minute focus session, fill a row of four soda cans and earn a longer break.
 
 ![Midnight Soda timer](docs/approved-3.png)
 
 **[Download the portable Windows x64 app](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/download/focus-39-v1.1.0/Focus39-1.1.0-win-x64.zip)** · [Release notes and checksum](https://github.com/Tera-Evergreen/evergreen-toolbox/releases/tag/focus-39-v1.1.0)
 
-## First session
+## On your phone
+
+[Run Focus 39 with Expo](MOBILE.md) on iOS, Android or the web. Swipe the portrait to change scenes, pin a favorite or let the timer choose. Mobile reminders are optional. This edition is available as source.
+
+<p align="center">
+  <a href="MOBILE.md"><img src="docs/mobile-focus.png" alt="Midnight Soda on a phone" width="30%"></a>
+  <a href="MOBILE.md"><img src="docs/mobile-scenes.png" alt="Five scenes and the automatic selector" width="30%"></a>
+  <a href="MOBILE.md"><img src="docs/mobile-finish.png" alt="A finished session with Miku and mint confetti" width="30%"></a>
+</p>
+
+## First session on Windows
 
 1. Install the [Windows x64 .NET 9 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/9.0) if you need it.
 2. Extract the ZIP and keep its six files together. Run `Focus39.exe`. This is an unsigned personal build.
@@ -44,14 +54,14 @@ Open **Settings → Effects** to change the single-line message, preview a celeb
 
 Focus 39 stores your timer, settings, message and daily counts in `%LOCALAPPDATA%\Focus39Chibi`. No account or network connection is needed. Desktop effects are off by default. Turning them on lets the player receive mouse movement and click notifications over other windows while running, including when minimized. The app does not log these events. Close the app to stop the listener.
 
-## Build from source
+## Build the Windows app from source
 
 From this directory on Windows with the .NET 9 SDK installed, run
 
 ```powershell
 dotnet run --project tests/CoreTests -c Release
 dotnet run --project tests/Release -c Release
-dotnet publish src/Desktop -c Release -r win-x64 --no-self-contained -p:PublishReadyToRun=true -o dist
+dotnet publish src/Desktop -c Release -r win-x64 --no-self-contained -p:PublishReadyToRun=true -o dist/windows
 ```
 
 The desktop tests run in an interactive Windows session. You can also [use your own portraits without rebuilding](THEMES.md).
